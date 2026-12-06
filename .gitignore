@@ -1,0 +1,25 @@
+# Исходные данные и локальные артефакты сборки
+/data/raw/
+/data/processed/*
+!/data/processed/bi_monthly_audience.csv
+!/data/processed/bi_monthly_engagement.csv
+!/data/processed/bi_cohort_retention.csv
+!/data/processed/bi_cohort_m1_retention_by_activity.csv
+
+# Локальное окружение и временные файлы
+/.venv/
+__pycache__/
+*.pyc
+/.idea/
+/reports/*.twbr
+
+# Рабочие материалы и архивы
+/AGENTS.md
+/ANALYTICS_REFERENCE.md
+/PLANS.md
+/plans/
+/PROJECT_HISTORY.md
+/reports/evidence_log.md
+/work/
+/archive/
+/project_audit.zip
