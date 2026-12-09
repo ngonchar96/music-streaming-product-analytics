@@ -54,8 +54,9 @@ CREATE OR REPLACE TABLE product_monthly_engagement AS
         AVG(active_days_count) AS avg_active_days_per_user,
         SUM(total_track_events_count) / NULLIF(SUM(active_days_count), 0) AS avg_track_events_per_active_day,
         SUM(daily_unique_tracks_sum) / NULLIF(SUM(active_days_count), 0) AS avg_daily_unique_tracks_per_active_day,
-        SUM(validated_listening_seconds) / 60.0 / NULLIF(SUM(active_days_count), 0) AS avg_validated_listening_minutes_per_active_day,
+        SUM(validated_listening_seconds) / 60.0 / NULLIF(SUM(valid_duration_records_count), 0) AS avg_validated_listening_minutes_per_active_day,
         100.0 * SUM(valid_duration_records_count) / NULLIF(SUM(valid_duration_records_count + excluded_duration_records_count), 0) AS valid_duration_records_pct,
+        SUM(validated_listening_seconds) / 60.0 AS total_valid_minutes_month
     FROM agg_user_activity_monthly
     GROUP BY activity_month;
 

@@ -38,10 +38,13 @@ zero_engagement_metrics = {
             'несовпадение уникальных дат с monthly_audience'
         ),
         'invalid_engagement_value_count': (
-            'NULL или отрицательные значения в avg_* строках'
+            'NULL или отрицательные значения в показателях активности'
         ),
         'invalid_duration_pct_count': (
             'процентные показатели NULL или вне диапазона 0-100'
+        ),
+        'invalid_duration_metrics_count': (
+            'средняя или суммарная длительность расходится с месячным агрегатом'
         )
     }
 
@@ -163,6 +166,15 @@ def audit_monthly_engagement(
         connection: duckdb.DuckDBPyConnection
 ) -> pd.DataFrame:
     return connection.execute('''
+        WITH expected_duration AS (
+            SELECT
+                activity_month,
+                SUM(validated_listening_seconds) / 60.0 AS expected_total_minutes,
+                SUM(validated_listening_seconds) / 60.0
+                    / NULLIF(SUM(valid_duration_records_count), 0) AS expected_avg_minutes
+            FROM agg_user_activity_monthly
+            GROUP BY activity_month
+        )
         SELECT
             COUNT(*) AS months_count,
             COUNT(activity_month) - COUNT(DISTINCT activity_month) AS duplicate_month_excess_count,
@@ -174,25 +186,30 @@ def audit_monthly_engagement(
                 )
             ) AS month_coverage_mismatch_count,
             COUNT(*) FILTER (
-                WHERE (
-                    (avg_active_days_per_user + 
-                    avg_track_events_per_active_day + 
-                    avg_daily_unique_tracks_per_active_day + 
-                    avg_validated_listening_minutes_per_active_day) IS NULL 
-                        OR list_bool_or(
-                        [avg_active_days_per_user < 0, 
-                        avg_track_events_per_active_day < 0, 
-                        avg_daily_unique_tracks_per_active_day < 0, 
-                        avg_validated_listening_minutes_per_active_day < 0])
-                        )
+                WHERE (avg_active_days_per_user + avg_track_events_per_active_day
+                       + avg_daily_unique_tracks_per_active_day) IS NULL
+                    OR avg_active_days_per_user < 0
+                    OR avg_track_events_per_active_day < 0
+                    OR avg_daily_unique_tracks_per_active_day < 0
                 ) AS invalid_engagement_value_count,
             COUNT(*) FILTER (
-                WHERE 
-                    valid_duration_records_pct IS NULL OR 
-                    valid_duration_records_pct < 0 OR 
-                    valid_duration_records_pct >100
-                ) AS invalid_duration_pct_count 
+                WHERE valid_duration_records_pct IS NULL
+                    OR valid_duration_records_pct < 0
+                    OR valid_duration_records_pct > 100
+            ) AS invalid_duration_pct_count,
+            COUNT(*) FILTER (
+                WHERE expected_duration.activity_month IS NULL
+                    OR total_valid_minutes_month IS NULL
+                    OR NOT ISFINITE(total_valid_minutes_month)
+                    OR ABS(total_valid_minutes_month - expected_total_minutes)
+                        > GREATEST(1e-8, ABS(expected_total_minutes) * 1e-12)
+                    OR (avg_validated_listening_minutes_per_active_day IS NULL)
+                        <> (expected_avg_minutes IS NULL)
+                    OR NOT ISFINITE(avg_validated_listening_minutes_per_active_day)
+                    OR ABS(avg_validated_listening_minutes_per_active_day - expected_avg_minutes) > 1e-8
+            ) AS invalid_duration_metrics_count
         FROM product_monthly_engagement
+        LEFT JOIN expected_duration USING (activity_month)
     ''').fetchdf()
 
 

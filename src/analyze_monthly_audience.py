@@ -26,7 +26,8 @@ with duckdb.connect(str(ANALYTICS_DB_PATH), read_only=True) as connection:
             avg_track_events_per_active_day,
             avg_daily_unique_tracks_per_active_day,
             avg_validated_listening_minutes_per_active_day,
-            valid_duration_records_pct
+            valid_duration_records_pct,
+            total_valid_minutes_month
         FROM product_monthly_engagement
     ''').fetchdf()
 
@@ -77,7 +78,7 @@ ax_days.set_ylabel('Активные дни на пользователя')
 
 ax_minutes.set_title('Динамика времени прослушивания по месяцам')
 ax_minutes.set_xlabel('Месяц')
-ax_minutes.set_ylabel('Минуты на активный день')
+ax_minutes.set_ylabel('Минуты на день\nс проверенной длительностью')
 
 selected_months = max_growth_decline_result['activity_month']
 previous_months = selected_months - pd.DateOffset(months=1)
@@ -94,16 +95,17 @@ eng = engagement_sorted.loc[engagement_sorted['activity_month'].isin(mnths)]
 print(eng.to_string(index=False))
 print()
 
-mau_total_minutes_relation = (mau_base[['activity_month', 'mau', 'mau_change_pct']]
-                              .merge(engagement_sorted[['activity_month', 'avg_active_days_per_user',
-                                      'avg_validated_listening_minutes_per_active_day']], on='activity_month'))
-
-mau_total_minutes_relation['total_valid_minutes_month'] = (mau_total_minutes_relation['mau']
-                                                                * mau_total_minutes_relation['avg_active_days_per_user']
-                                                                * mau_total_minutes_relation['avg_validated_listening_minutes_per_active_day'])
+mau_total_minutes_relation = mau_base[['activity_month', 'mau', 'mau_change_pct']].merge(
+    engagement_sorted[[
+        'activity_month', 'avg_active_days_per_user',
+        'avg_validated_listening_minutes_per_active_day', 'total_valid_minutes_month'
+    ]],
+    on='activity_month'
+)
 
 mau_total_minutes_relation = mau_total_minutes_relation.sort_values('activity_month')
-mau_total_minutes_relation['minutes_pct_change'] = mau_total_minutes_relation['total_valid_minutes_month'].pct_change() * 100
+total_minutes = mau_total_minutes_relation['total_valid_minutes_month']
+mau_total_minutes_relation['minutes_pct_change'] = total_minutes.pct_change().where(total_minutes.shift().gt(0)) * 100
 
 _, ax_change = plt.subplots(figsize=(10, 4))
 months_change_line = mau_total_minutes_relation['activity_month']

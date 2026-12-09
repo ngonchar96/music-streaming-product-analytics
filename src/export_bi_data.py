@@ -23,7 +23,8 @@ with duckdb.connect(str(ANALYTICS_DB_PATH), read_only=True) as connection:
             e.avg_active_days_per_user,
             e.avg_validated_listening_minutes_per_active_day,
             a.mau,
-            a.mau_change_pct
+            a.mau_change_pct,
+            e.total_valid_minutes_month
         FROM product_monthly_engagement e
         LEFT JOIN product_monthly_audience a USING (activity_month)
         ORDER BY activity_month
@@ -57,10 +58,8 @@ with duckdb.connect(str(ANALYTICS_DB_PATH), read_only=True) as connection:
 output_path_audience = PROCESSED_DIR / 'bi_monthly_audience.csv'
 audience.to_csv(output_path_audience, index=False)
 
-engagement['total_valid_minutes_month'] = (engagement['mau']
-                                           * engagement['avg_active_days_per_user']
-                                           * engagement['avg_validated_listening_minutes_per_active_day'])
-engagement['minutes_pct_change'] = engagement['total_valid_minutes_month'].pct_change() * 100
+total_minutes = engagement['total_valid_minutes_month']
+engagement['minutes_pct_change'] = total_minutes.pct_change().where(total_minutes.shift().gt(0)) * 100
 
 output_path_engagement = PROCESSED_DIR / 'bi_monthly_engagement.csv'
 engagement.to_csv(output_path_engagement, index=False)
