@@ -20,30 +20,33 @@
 <details>
 <summary>Расчёт размера выборки</summary>
 
-Использовали нормальное приближение для двух групп одинакового размера. Для возвращаемости плановые доли 0,30 и 0,32 задают дисперсию при ожидаемом росте, а общая доля 0,31 — дисперсию при нулевой разнице. Для доли проблем сценарий планирования предполагает одинаковые доли 0,02 и проверку верхней границы относительно предела 0,005. Квантили 0,975 и 0,95 соответствуют двусторонней и односторонней проверкам, квантиль 0,80 задаёт целевую мощность.
+Этот код запускали отдельно при планировании теста. Для каждой метрики он выводит число пользователей на группу до и после округления вверх, а затем мощность при 10 000 пользователях на группу.
+
+Коэффициенты в формулах получены из плановых долей. Для возвращаемости `0.4278` — это `2 × 0,31 × 0,69` при равных долях, а `0.4276` — `0,30 × 0,70 + 0,32 × 0,68` при ожидаемом росте. Для доли проблем `0.0392` — это `2 × 0,02 × 0,98`. При одинаковом размере групп дисперсию разницы долей получаем делением соответствующего коэффициента на число пользователей в группе. `z_975` и `z_95` задают пороги для двусторонней и односторонней проверок, `z_80` соответствует целевой мощности 80%.
 
 ```python
 from math import ceil, sqrt
 from statistics import NormalDist
 
 normal = NormalDist()
-z_power = normal.inv_cdf(0.80)
-z_two_sided = normal.inv_cdf(0.975)
-z_one_sided = normal.inv_cdf(0.95)
+z_80 = normal.inv_cdf(0.80)
+z_95 = normal.inv_cdf(0.95)
+z_975 = normal.inv_cdf(0.975)
+retention_n = ((z_975 * sqrt(0.4278) + z_80 * sqrt(0.4276)) / 0.02) ** 2
+guardrail_n = ((z_95 + z_80) * sqrt(0.0392) / 0.005) ** 2
 
-retention_a, retention_b = 0.30, 0.32
-pooled_retention = (retention_a + retention_b) / 2
-variance_under_null = 2 * pooled_retention * (1 - pooled_retention)
-variance_under_alt = retention_a * (1 - retention_a) + retention_b * (1 - retention_b)
-retention_effect = retention_b - retention_a
-retention_n = ((z_two_sided * sqrt(variance_under_null) + z_power * sqrt(variance_under_alt))
-               / retention_effect) ** 2
+def retention_power(n):
+    cutoff = z_975 * sqrt(0.4278 / n)
+    return 1 - NormalDist(0.02, sqrt(0.4276 / n)).cdf(cutoff)
 
-issue_rate, issue_margin = 0.02, 0.005
-issue_variance = 2 * issue_rate * (1 - issue_rate)
-issue_n = ((z_one_sided + z_power) * sqrt(issue_variance) / issue_margin) ** 2
+def guardrail_power(n):
+    error = sqrt(0.0392 / n)
+    return NormalDist(0, error).cdf(0.005 - z_95 * error)
 
-print(ceil(retention_n), ceil(issue_n))
+for estimate, power in ((retention_n, retention_power), (guardrail_n, guardrail_power)):
+    rounded = ceil(estimate)
+    assert power(rounded - 1) < 0.80 <= power(rounded)
+    print(estimate, rounded, power(10000))
 ```
 
 </details>
