@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
-from analyze_ab_test import validate_ab_data
+from stage4_02_analyze_ab_test import validate_ab_data
 
 
 class TestABValidation(unittest.TestCase):

@@ -43,7 +43,7 @@
 Для повторной выгрузки нужна собранная база `data/processed/kkbox_analytics.duckdb`. Выполните команду из корня проекта в PowerShell. [Инструкция по сборке](../README.md#полная-сборка-kkbox)
 
 ```powershell
-.\.venv\Scripts\python.exe -B -X utf8 src/export_bi_data.py
+.\.venv\Scripts\python.exe -B -X utf8 src/stage3_04_export_bi_data.py
 ```
 
 Скрипт записывает в `data/processed/` четыре файла `bi_*.csv`. Чтобы увидеть пересчитанные значения, обновите рабочую копию книги.

@@ -1,7 +1,7 @@
 import argparse
 from pathlib import Path
 
-from mart_gates import validate_required_relation
+from stage2_04_check_user_mart import validate_required_relation
 
 import duckdb
 import pandas as pd

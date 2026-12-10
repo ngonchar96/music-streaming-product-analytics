@@ -1,7 +1,7 @@
 import pandas as pd
 
 from scipy.stats import binomtest
-from generate_ab_data import generate_ab_data
+from stage4_01_generate_ab_data import generate_ab_data
 
 from statsmodels.stats.proportion import proportions_ztest
 
