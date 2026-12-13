@@ -1,10 +1,10 @@
-import argparse
 from pathlib import Path
-
-from stage2_04_check_user_mart import validate_required_relation
 
 import duckdb
 import pandas as pd
+
+from config import ANALYTICS_DB_PATH
+from stage2_04_check_user_mart import validate_required_relation
 
 
 PRODUCT_MONTHLY_AUDIENCE_TABLE = 'product_monthly_audience'
@@ -77,26 +77,6 @@ zero_m1_retention_metrics = {
             'расхождение в численности когорт или числе вернувшихся, либо отсутствующая когорта'
         )
     }
-
-
-def parse_args(
-        argv: list[str] | None = None
-) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description=(
-            'Read-only quality gates для product monthly audience '
-            'аналитической базе DuckDB.'
-        )
-    )
-
-    parser.add_argument(
-        '--database-path',
-        type=Path,
-        required=True,
-        help='Путь к аналитической базе DuckDB.',
-    )
-
-    return parser.parse_args(argv)
 
 
 def resolve_path(
@@ -361,12 +341,8 @@ def validate_audit(
         )
 
 
-def main(
-        argv: list[str] | None = None
-) -> None:
-    args = parse_args(argv)
-
-    database_path = resolve_path(args.database_path)
+def main() -> None:
+    database_path = resolve_path(ANALYTICS_DB_PATH)
 
     connection = duckdb.connect(str(database_path), read_only=True)
 

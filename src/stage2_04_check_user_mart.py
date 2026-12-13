@@ -1,34 +1,15 @@
-import argparse
 from pathlib import Path
 
 import duckdb
 import pandas as pd
+
+from config import ANALYTICS_DB_PATH
 
 
 MART_USERS_TABLE = 'mart_users'
 MEMBERS_TABLE = 'stg_members'
 ACTIVITY_MONTHLY_TABLE = 'agg_user_activity_monthly'
 TRANSACTIONS_TABLE = 'agg_user_transactions'
-
-
-def parse_args(
-        argv: list[str] | None = None
-) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description=(
-            'Read-only quality gates для marts '
-            'аналитической базе DuckDB.'
-        )
-    )
-
-    parser.add_argument(
-        '--database-path',
-        type=Path,
-        required=True,
-        help='Путь к аналитической базе DuckDB.',
-    )
-
-    return parser.parse_args(argv)
 
 
 def resolve_path(
@@ -187,11 +168,8 @@ def validate_mart_users(
         )
 
 
-def main(
-        argv: list[str] | None = None,
-) -> None:
-    args = parse_args(argv)
-    database_path = resolve_path(args.database_path)
+def main() -> None:
+    database_path = resolve_path(ANALYTICS_DB_PATH)
 
     connection = duckdb.connect(str(database_path), read_only=True)
 

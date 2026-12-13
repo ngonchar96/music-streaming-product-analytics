@@ -69,12 +69,36 @@ python -m venv .venv
 
 ### Сборка и проверка витрин
 
-Первая команда создаёт `data/processed/kkbox_analytics.duckdb` и строит все слои в одной транзакции. При повторном запуске скрипт заменяет объекты сборки в той же базе. Вторая команда открывает базу в режиме чтения и выводит `gate: OK` для каждой из четырёх витрин, прошедших проверку. [Скрипт сборки](src/build_candidate.py) · [Слои аналитической базы](reports/data_model_spec.md#слои-и-зависимости)
+Из корня проекта выполните команду сборки. Она создаёт `data/processed/kkbox_analytics.duckdb` и строит все слои в одной транзакции. При повторном запуске скрипт заменяет объекты сборки в той же базе. [Скрипт сборки](src/build_candidate.py) · [Слои аналитической базы](reports/data_model_spec.md#слои-и-зависимости)
 
 ```powershell
 .\.venv\Scripts\python.exe -B -X utf8 src/build_candidate.py --output-db data/processed/kkbox_analytics.duckdb
-.\.venv\Scripts\python.exe -B -X utf8 src/stage2_05_check_product_marts.py --database-path data/processed/kkbox_analytics.duckdb
 ```
+
+#### Стандартная проверка
+
+После сборки выполните команды ниже из корня проекта. Скрипты сами берут путь к рабочей базе из `src/config.py` и открывают её в режиме чтения. Первые две команды сверяют число строк по исходным файлам и проверяют качество профилей и транзакционных записей. Следующие три проверяют агрегаты, пользовательскую и продуктовые витрины.
+
+```powershell
+.\.venv\Scripts\python.exe -B -X utf8 src/stage2_01_check_staging_rows.py
+.\.venv\Scripts\python.exe -B -X utf8 src/stage2_02_check_source_quality.py
+.\.venv\Scripts\python.exe -B -X utf8 src/stage2_03_check_aggregates.py
+.\.venv\Scripts\python.exe -B -X utf8 src/stage2_04_check_user_mart.py
+.\.venv\Scripts\python.exe -B -X utf8 src/stage2_05_check_product_marts.py
+```
+
+При успешной сверке `difference` равен нулю для каждого проверенного файла. Остальные проверки выводят `gate: OK`. Строка `stg_user_logs gate: SKIPPED` в проверке качества означает, что использован стандартный режим.
+
+#### Проверка с логами
+
+Чтобы сверить количество строк и проверить качество **включая логи**, запустите первые два скрипта с флагом `--include-user-logs`. В двух выгрузках логов около 410 млн строк, поэтому эти проверки занимают больше времени.
+
+```powershell
+.\.venv\Scripts\python.exe -B -X utf8 src/stage2_01_check_staging_rows.py --include-user-logs
+.\.venv\Scripts\python.exe -B -X utf8 src/stage2_02_check_source_quality.py --include-user-logs
+```
+
+В PyCharm для стандартной проверки запустите файл кнопкой **Run** с пустым полем **Script parameters**. Для проверки с логами откройте **Run → Edit Configurations**, выберите нужный скрипт и введите в это поле `--include-user-logs`.
 
 ### Выгрузка для Tableau
 

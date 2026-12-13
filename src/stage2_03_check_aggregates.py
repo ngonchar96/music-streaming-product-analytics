@@ -1,9 +1,10 @@
-import argparse
 import math
 from pathlib import Path
 
 import duckdb
 import pandas as pd
+
+from config import ANALYTICS_DB_PATH
 
 
 ACTIVITY_MONTHLY_TABLE = 'agg_user_activity_monthly'
@@ -14,26 +15,6 @@ EXPECTED_ACTIVITY_RECORDS_COUNT = 410_502_905
 EXPECTED_VALID_DURATION_RECORDS_COUNT = 410_430_811
 EXPECTED_EXCLUDED_DURATION_RECORDS_COUNT = 72_094
 EXPECTED_TRANSACTION_RECORDS_COUNT = 22_978_755
-
-
-def parse_args(
-    argv: list[str] | None = None,
-) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description=(
-            'Read-only quality gates для aggregate layer '
-            'аналитической базе DuckDB.'
-        )
-    )
-
-    parser.add_argument(
-        '--database-path',
-        type=Path,
-        required=True,
-        help='Путь к аналитической базе DuckDB.',
-    )
-
-    return parser.parse_args(argv)
 
 
 def resolve_path(path: Path) -> Path:
@@ -610,11 +591,8 @@ def validate_transactions(
     )
 
 
-def main(
-    argv: list[str] | None = None,
-) -> None:
-    args = parse_args(argv)
-    database_path = resolve_path(args.database_path)
+def main() -> None:
+    database_path = resolve_path(ANALYTICS_DB_PATH)
 
     connection = duckdb.connect(
         str(database_path),

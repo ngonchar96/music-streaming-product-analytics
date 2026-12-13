@@ -5,6 +5,8 @@ import duckdb
 
 import pandas as pd
 
+from config import ANALYTICS_DB_PATH
+
 
 MEMBERS_VIEW = 'stg_members'
 TRANSACTIONS_VIEW = 'stg_transactions'
@@ -17,15 +19,6 @@ def parse_args(
     parser = argparse.ArgumentParser(
         description=(
             'Проверки качества источников в базе DuckDB в режиме чтения'
-        )
-    )
-
-    parser.add_argument(
-        '--database-path',
-        type=Path,
-        required=True,
-        help=(
-            'Путь к аналитической базе DuckDB.'
         )
     )
 
@@ -358,7 +351,7 @@ def main(
 ) -> None:
     args = parse_args(argv)
 
-    database_path = resolve_path(args.database_path)
+    database_path = resolve_path(ANALYTICS_DB_PATH)
 
     connection = duckdb.connect(
         str(database_path), read_only=True
