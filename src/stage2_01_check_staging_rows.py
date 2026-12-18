@@ -91,11 +91,6 @@ def fetch_raw_row_count(
         [str(raw_path.resolve())],
     ).fetchone()
 
-    if result is None:
-        raise RuntimeError(
-            f"DuckDB не вернул raw row count для {raw_path}."
-        )
-
     return result[0]
 
 

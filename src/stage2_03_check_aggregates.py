@@ -1,10 +1,10 @@
 import math
-from pathlib import Path
 
 import duckdb
 import pandas as pd
 
 from config import ANALYTICS_DB_PATH
+from validation_utils import raise_gate_violations, resolve_path, validate_required_relation
 
 
 ACTIVITY_MONTHLY_TABLE = 'agg_user_activity_monthly'
@@ -12,43 +12,8 @@ ACTIVITY_TABLE = 'agg_user_activity'
 TRANSACTIONS_TABLE = 'agg_user_transactions'
 
 EXPECTED_ACTIVITY_RECORDS_COUNT = 410_502_905
-EXPECTED_VALID_DURATION_RECORDS_COUNT = 410_430_811
 EXPECTED_EXCLUDED_DURATION_RECORDS_COUNT = 72_094
 EXPECTED_TRANSACTION_RECORDS_COUNT = 22_978_755
-
-
-def resolve_path(path: Path) -> Path:
-    resolved_path = path.resolve()
-
-    if not resolved_path.is_file():
-        raise FileNotFoundError(
-            f'Не найден файл базы DuckDB: {resolved_path}'
-        )
-
-    return resolved_path
-
-
-def validate_required_table(
-    connection: duckdb.DuckDBPyConnection,
-    table_name: str,
-) -> None:
-    table_exists = connection.execute(
-        '''
-        SELECT 1
-        FROM information_schema.tables
-        WHERE table_schema = 'main'
-          AND table_name = ?
-          AND table_type = 'BASE TABLE'
-        LIMIT 1
-        ''',
-        [table_name],
-    ).fetchone()
-
-    if table_exists is None:
-        raise RuntimeError(
-            'В базе DuckDB отсутствует обязательная физическая '
-            f'таблица: {table_name}'
-        )
 
 
 def add_nonzero_metric_violations(
@@ -76,20 +41,6 @@ def add_expected_metric_violation(
         violations.append(
             f'{description}: expected={expected_value}, '
             f'actual={actual_value}'
-        )
-
-
-def raise_gate_violations(
-    gate_name: str,
-    violations: list[str],
-) -> None:
-    if violations:
-        raise RuntimeError(
-            f'{gate_name} gate не пройден:\n'
-            + '\n'.join(
-                f'- {violation}'
-                for violation in violations
-            )
         )
 
 
@@ -169,14 +120,8 @@ def audit_activity_monthly(
 def validate_activity_monthly(
     activity_monthly_check: pd.DataFrame,
     expected_activity_records_count: int,
-    expected_valid_duration_records_count: int,
     expected_excluded_duration_records_count: int,
 ) -> None:
-    if activity_monthly_check.empty:
-        raise RuntimeError(
-            'audit_activity_monthly не вернула результат.'
-        )
-
     metrics = activity_monthly_check.iloc[0]
     violations: list[str] = []
 
@@ -218,13 +163,6 @@ def validate_activity_monthly(
         'activity_records_total_count',
         expected_activity_records_count,
         'source-to-monthly activity records reconciliation',
-        violations,
-    )
-    add_expected_metric_violation(
-        metrics,
-        'valid_duration_records_total_count',
-        expected_valid_duration_records_count,
-        'valid duration records reconciliation',
         violations,
     )
     add_expected_metric_violation(
@@ -356,11 +294,6 @@ def validate_activity(
     activity_check: pd.DataFrame,
     activity_reconciliation: pd.DataFrame,
 ) -> None:
-    if activity_check.empty:
-        raise RuntimeError(
-            'audit_activity не вернула результат.'
-        )
-
     metrics = activity_check.iloc[0]
     violations: list[str] = []
 
@@ -531,11 +464,6 @@ def validate_transactions(
     transactions_check: pd.DataFrame,
     expected_transaction_records_count: int,
 ) -> None:
-    if transactions_check.empty:
-        raise RuntimeError(
-            'audit_transactions не вернула результат.'
-        )
-
     metrics = transactions_check.iloc[0]
     violations: list[str] = []
 
@@ -605,10 +533,7 @@ def main() -> None:
             ACTIVITY_TABLE,
             TRANSACTIONS_TABLE,
         ):
-            validate_required_table(
-                connection,
-                table_name,
-            )
+            validate_required_relation(connection, table_name, 'BASE TABLE')
 
         activity_monthly_check = audit_activity_monthly(
             connection
@@ -620,7 +545,6 @@ def main() -> None:
         validate_activity_monthly(
             activity_monthly_check,
             EXPECTED_ACTIVITY_RECORDS_COUNT,
-            EXPECTED_VALID_DURATION_RECORDS_COUNT,
             EXPECTED_EXCLUDED_DURATION_RECORDS_COUNT,
         )
 

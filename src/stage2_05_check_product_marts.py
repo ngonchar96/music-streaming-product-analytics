@@ -1,10 +1,8 @@
-from pathlib import Path
-
 import duckdb
 import pandas as pd
 
 from config import ANALYTICS_DB_PATH
-from stage2_04_check_user_mart import validate_required_relation
+from validation_utils import raise_gate_violations, resolve_path, validate_required_relation
 
 
 PRODUCT_MONTHLY_AUDIENCE_TABLE = 'product_monthly_audience'
@@ -79,19 +77,6 @@ zero_d30_59_retention_metrics = {
             'расхождение в численности сегментов или числе вернувшихся либо отсутствующий сегмент'
         )
     }
-
-
-def resolve_path(
-        path: Path
-) -> Path:
-    resolved_path = path.resolve()
-
-    if not resolved_path.is_file():
-        raise FileNotFoundError(
-            f'Не найден файл базы DuckDB: {resolved_path}'
-        )
-
-    return resolved_path
 
 
 def audit_monthly_audience(
@@ -315,11 +300,6 @@ def validate_audit(
         table_name: str,
         zero_metrics: dict[str, str]
 ) -> None:
-    if check.empty:
-        raise RuntimeError(
-            f'{table_name} не вернула результат.'
-        )
-
     metrics = check.iloc[0]
     violations: list[str] = []
 
@@ -337,14 +317,7 @@ def validate_audit(
                 f'{metric} = {value} - {description}'
             )
 
-    if violations:
-        raise RuntimeError(
-            f'{table_name} gate не пройден:\n'
-            + '\n'.join(
-                f'- {violation}'
-                for violation in violations
-            )
-        )
+    raise_gate_violations(table_name, violations)
 
 
 def main() -> None:

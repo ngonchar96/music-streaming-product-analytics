@@ -1,11 +1,10 @@
 import argparse
-from pathlib import Path
 
 import duckdb
-
 import pandas as pd
 
 from config import ANALYTICS_DB_PATH
+from validation_utils import raise_gate_violations, resolve_path, validate_required_relation
 
 
 MEMBERS_VIEW = 'stg_members'
@@ -32,35 +31,6 @@ def parse_args(
     )
 
     return parser.parse_args(argv)
-
-
-def resolve_path(path: Path) -> Path:
-    resolved_path = path.resolve()
-
-    if not resolved_path.is_file():
-        raise FileNotFoundError(
-            f'Не найден файл базы DuckDB: {resolved_path}'
-        )
-
-    return resolved_path
-
-
-def validate_required_view(
-        connection: duckdb.DuckDBPyConnection,
-        view_name: str
-) -> None:
-    view_exists = connection.execute('''
-        SELECT 1
-        FROM information_schema.views
-        WHERE table_schema = 'main' AND table_name = ?
-        LIMIT 1
-    ''', [view_name]
-    ).fetchone()
-
-    if view_exists is None:
-        raise RuntimeError(
-            f'В базе DuckDB отсутствует обязательное представление: {view_name}'
-)
 
 
 def audit_members(
@@ -203,14 +173,7 @@ def validate_members(
     if metrics['invalid_registration_date_count'] > 0:
         violations.append(f'В таблице stg_members присутствует {metrics['invalid_registration_date_count']} некорректно преобразованных дат.')
 
-    if violations:
-        raise RuntimeError(
-            'Members gate не пройден:\n'
-            + '\n'.join(
-                f'- {violation}'
-                for violation in violations
-            )
-        )
+    raise_gate_violations('Members', violations)
 
 
 def validate_transactions(
@@ -260,14 +223,7 @@ def validate_transactions(
             if value != 0:
                 violations.append(f'{source_file}: {description} - {value}')
 
-    if violations:
-        raise RuntimeError(
-            'Transactions gate не пройден:\n'
-            + '\n'.join(
-                f'- {violation}'
-                for violation in violations
-            )
-        )
+    raise_gate_violations('Transactions', violations)
 
 
 def validate_user_logs(
@@ -336,14 +292,7 @@ def validate_user_logs(
                 f'difference = {difference}'
             )
 
-    if violations:
-        raise RuntimeError(
-            'User logs gate не пройден:\n'
-            + '\n'.join(
-                f'- {violation}'
-                for violation in violations
-            )
-        )
+    raise_gate_violations('User logs', violations)
 
 
 def main(
@@ -358,10 +307,10 @@ def main(
     )
 
     try:
-        validate_required_view(connection, MEMBERS_VIEW)
-        validate_required_view(connection, TRANSACTIONS_VIEW)
+        validate_required_relation(connection, MEMBERS_VIEW, 'VIEW')
+        validate_required_relation(connection, TRANSACTIONS_VIEW, 'VIEW')
         if args.include_user_logs:
-            validate_required_view(connection, USER_LOGS_VIEW)
+            validate_required_relation(connection, USER_LOGS_VIEW, 'VIEW')
 
         members_check = audit_members(connection)
 

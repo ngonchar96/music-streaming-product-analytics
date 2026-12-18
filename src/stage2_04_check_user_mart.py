@@ -1,54 +1,14 @@
-from pathlib import Path
-
 import duckdb
 import pandas as pd
 
 from config import ANALYTICS_DB_PATH
+from validation_utils import raise_gate_violations, resolve_path, validate_required_relation
 
 
 MART_USERS_TABLE = 'mart_users'
 MEMBERS_TABLE = 'stg_members'
 ACTIVITY_MONTHLY_TABLE = 'agg_user_activity_monthly'
 TRANSACTIONS_TABLE = 'agg_user_transactions'
-
-
-def resolve_path(
-        path: Path
-) -> Path:
-    resolved_path = path.resolve()
-
-    if not resolved_path.is_file():
-        raise FileNotFoundError(
-            f'Не найден файл базы DuckDB: {resolved_path}'
-        )
-
-    return resolved_path
-
-
-def validate_required_relation(
-        connection: duckdb.DuckDBPyConnection,
-        relation_name: str,
-        expected_relation_type: str
-) -> None:
-    table_type = connection.execute('''
-        SELECT table_type
-        FROM information_schema.tables
-        WHERE table_schema = 'main' AND table_name = ?
-        LIMIT 1
-    ''', [relation_name]
-    ).fetchone()
-
-    if table_type is not None:
-        if table_type[0] != expected_relation_type:
-            raise RuntimeError(
-                f'{relation_name} имеет тип {table_type[0]}, '
-                f'ожидался {expected_relation_type}.'
-        )
-    else:
-        raise RuntimeError(
-            f'В базе DuckDB отсутствует обязательный объект: '
-            f'{relation_name}'
-        )
 
 
 def audit_mart_users(
@@ -121,11 +81,6 @@ def audit_mart_users(
 def validate_mart_users(
         mart_users_check: pd.DataFrame
 ) -> None:
-    if mart_users_check.empty:
-        raise RuntimeError(
-            'audit_mart_users не вернула результат.'
-        )
-
     metrics = mart_users_check.iloc[0]
     violations: list[str] = []
 
@@ -168,14 +123,7 @@ def validate_mart_users(
                 description
             )
 
-    if violations:
-        raise RuntimeError(
-            f'{MART_USERS_TABLE} gate не пройден:\n'
-            + '\n'.join(
-                f'- {violation}'
-                for violation in violations
-            )
-        )
+    raise_gate_violations(MART_USERS_TABLE, violations)
 
 
 def main() -> None:
