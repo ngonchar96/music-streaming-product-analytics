@@ -44,15 +44,15 @@ with duckdb.connect(str(ANALYTICS_DB_PATH), read_only=True) as connection:
         ORDER BY cohort_month, month_offset
     ''').fetchdf()
 
-    m1_retention = connection.execute('''
+    d30_59_retention = connection.execute('''
         SELECT
             cohort_month,
-            first_month_activity_segment,
+            first_30d_activity_segment,
             segment_users_count,
             returned_users_count,
-            m1_retention_pct
-        FROM product_cohort_m1_retention_by_activity
-        ORDER BY cohort_month, first_month_activity_segment
+            d30_59_retention_pct
+        FROM product_cohort_d30_59_retention_by_activity
+        ORDER BY cohort_month, first_30d_activity_segment
     ''').fetchdf()
 
 output_path_audience = PROCESSED_DIR / 'bi_monthly_audience.csv'
@@ -67,5 +67,5 @@ engagement.to_csv(output_path_engagement, index=False)
 output_path_retention = PROCESSED_DIR / 'bi_cohort_retention.csv'
 retention.to_csv(output_path_retention, index=False)
 
-output_path_m1_retention = PROCESSED_DIR / 'bi_cohort_m1_retention_by_activity.csv'
-m1_retention.to_csv(output_path_m1_retention, index=False)
+output_path_d30_59_retention = PROCESSED_DIR / 'bi_cohort_d30_59_retention_by_activity.csv'
+d30_59_retention.to_csv(output_path_d30_59_retention, index=False)

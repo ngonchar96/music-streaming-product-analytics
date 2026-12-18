@@ -10,7 +10,9 @@ from stage2_04_check_user_mart import validate_required_relation
 PRODUCT_MONTHLY_AUDIENCE_TABLE = 'product_monthly_audience'
 PRODUCT_MONTHLY_ENGAGEMENT_TABLE = 'product_monthly_engagement'
 PRODUCT_COHORT_RETENTION = 'product_cohort_retention'
-PRODUCT_M1_RETENTION = 'product_cohort_m1_retention_by_activity'
+PRODUCT_D30_59_RETENTION = 'product_cohort_d30_59_retention_by_activity'
+MART_USERS_TABLE = 'mart_users'
+ACTIVITY_MONTHLY_TABLE = 'agg_user_activity_monthly'
 
 zero_audience_metrics = {
         'invalid_month_count': (
@@ -63,18 +65,18 @@ zero_cohort_retention_metrics = {
         )
     }
 
-zero_m1_retention_metrics = {
+zero_d30_59_retention_metrics = {
         'duplicate_key_excess_count': (
             'cтроки сверх одной на пару когорта-cегмент'
         ),
         'invalid_segment_count': (
             'недопустимое значение сегмента активности'
         ),
-        'invalid_m1_retention_count': (
-            'неверные процент или составляющие формулы рассчета'
+        'invalid_d30_59_retention_count': (
+            'неверные процент или составляющие формулы расчета'
         ),
-        'cohort_m1_mismatch_count': (
-            'расхождение в численности когорт или числе вернувшихся, либо отсутствующая когорта'
+        'segment_mismatch_count': (
+            'расхождение в численности сегментов или числе вернувшихся либо отсутствующий сегмент'
         )
     }
 
@@ -256,51 +258,55 @@ def audit_cohort_retention(
     ''').fetchdf()
 
 
-def audit_cohort_m1_retention_by_activity(
+def audit_cohort_d30_59_retention_by_activity(
         connection: duckdb.DuckDBPyConnection
 ) -> pd.DataFrame:
     return connection.execute('''
-    WITH cohort_mismatch AS (
+    WITH expected_segments AS (
         SELECT
-            cohort_month
-        FROM
-        (SELECT
+            first_observed_activity_month AS cohort_month,
+            CASE
+                WHEN first_30d_active_days_count = 1 THEN '1'
+                WHEN first_30d_active_days_count IN (2, 3) THEN '2-3'
+                WHEN first_30d_active_days_count >= 4 THEN '4+'
+            END AS first_30d_activity_segment,
+            COUNT(*) AS expected_segment_users_count,
+            COUNT(*) FILTER (WHERE returned_d30_59) AS expected_returned_users_count
+        FROM mart_users
+        WHERE first_30d_active_days_count IS NOT NULL
+        GROUP BY cohort_month, first_30d_activity_segment
+    ),
+    
+    cohort_mismatch AS (
+        SELECT
             cohort_month,
-            SUM(segment_users_count) AS total_segment_users,
-            SUM(returned_users_count) AS total_returned_users
-        FROM product_cohort_m1_retention_by_activity
-        GROUP BY cohort_month) m1
-        FULL OUTER JOIN (SELECT
-                            cohort_month,
-                            active_users_count,
-                            cohort_size
-                        FROM product_cohort_retention
-                        WHERE month_offset = 1) re
-        USING (cohort_month)
-        WHERE re.cohort_month IS NULL
-                    OR m1.cohort_month IS NULL
-                    OR m1.total_segment_users IS DISTINCT FROM re.cohort_size
-                    OR m1.total_returned_users IS DISTINCT FROM re.active_users_count
+            first_30d_activity_segment
+        FROM expected_segments e
+        FULL OUTER JOIN product_cohort_d30_59_retention_by_activity p USING (cohort_month, first_30d_activity_segment)
+        WHERE e.cohort_month IS NULL
+            OR p.cohort_month IS NULL
+            OR expected_segment_users_count IS DISTINCT FROM segment_users_count
+            OR expected_returned_users_count IS DISTINCT FROM returned_users_count
     )
     
     SELECT
         COUNT(*) AS rows_count,
-        COUNT(*) FILTER (WHERE cohort_month IS NOT NULL AND first_month_activity_segment IS NOT NULL)
-            - COUNT(DISTINCT (cohort_month, first_month_activity_segment)) 
-                FILTER (WHERE cohort_month IS NOT NULL AND first_month_activity_segment IS NOT NULL) 
+        COUNT(*) FILTER (WHERE cohort_month IS NOT NULL AND first_30d_activity_segment IS NOT NULL)
+            - COUNT(DISTINCT (cohort_month, first_30d_activity_segment)) 
+                FILTER (WHERE cohort_month IS NOT NULL AND first_30d_activity_segment IS NOT NULL) 
                 AS duplicate_key_excess_count,
-        COUNT(*) FILTER (WHERE first_month_activity_segment IS NULL 
-                            OR first_month_activity_segment NOT IN ('1', '2-3', '4+')) AS invalid_segment_count,
+        COUNT(*) FILTER (WHERE first_30d_activity_segment IS NULL 
+                            OR first_30d_activity_segment NOT IN ('1', '2-3', '4+')) AS invalid_segment_count,
         COUNT(*) FILTER (WHERE segment_users_count IS NULL 
                             OR returned_users_count IS NULL
-                            OR m1_retention_pct IS NULL
+                            OR d30_59_retention_pct IS NULL
                             OR segment_users_count <= 0
                             OR returned_users_count < 0 
                             OR returned_users_count > segment_users_count
-                            OR ABS(m1_retention_pct - 100 * returned_users_count / segment_users_count) > 1e-8
-                        ) AS invalid_m1_retention_count,
-        (SELECT COUNT(*) FROM cohort_mismatch) AS cohort_m1_mismatch_count
-    FROM product_cohort_m1_retention_by_activity
+                            OR ABS(d30_59_retention_pct - 100 * returned_users_count / segment_users_count) > 1e-8
+                        ) AS invalid_d30_59_retention_count,
+        (SELECT COUNT(*) FROM cohort_mismatch) AS segment_mismatch_count
+    FROM product_cohort_d30_59_retention_by_activity
     ''').fetchdf()
 
 
@@ -350,7 +356,9 @@ def main() -> None:
         PRODUCT_MONTHLY_AUDIENCE_TABLE: 'BASE TABLE',
         PRODUCT_MONTHLY_ENGAGEMENT_TABLE: 'BASE TABLE',
         PRODUCT_COHORT_RETENTION: 'BASE TABLE',
-        PRODUCT_M1_RETENTION: 'BASE TABLE'
+        PRODUCT_D30_59_RETENTION: 'BASE TABLE',
+        MART_USERS_TABLE: 'BASE TABLE',
+        ACTIVITY_MONTHLY_TABLE: 'BASE TABLE'
     }
 
     try:
@@ -394,16 +402,16 @@ def main() -> None:
 
         print('cohort retention check gate: OK')
 
-        m1_retention_check = audit_cohort_m1_retention_by_activity(connection)
+        segment_retention_check = audit_cohort_d30_59_retention_by_activity(connection)
 
-        print('== product_m1_retention ==')
-        print(m1_retention_check.to_string(index=False))
+        print(f'== {PRODUCT_D30_59_RETENTION} ==')
+        print(segment_retention_check.to_string(index=False))
 
-        validate_audit(m1_retention_check,
-                       PRODUCT_M1_RETENTION,
-                       zero_m1_retention_metrics)
+        validate_audit(segment_retention_check,
+                       PRODUCT_D30_59_RETENTION,
+                       zero_d30_59_retention_metrics)
 
-        print('m1 retention check gate: OK')
+        print('d30_59_retention check gate: OK')
 
     finally:
         connection.close()

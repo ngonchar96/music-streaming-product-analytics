@@ -60,8 +60,8 @@ def audit_mart_users(
                 msno,
                 MIN(activity_month)
                     AS expected_first_observed_activity_month,
-                ARG_MIN(active_days_count, activity_month)
-                    AS expected_first_month_active_days_count
+                MAX(MAX(last_activity_date)) OVER () - MIN(first_activity_date) >= 59
+                    AS expected_has_full_window
             FROM agg_user_activity_monthly
             GROUP BY msno
         ),
@@ -72,8 +72,7 @@ def audit_mart_users(
                 ea.msno IS NOT NULL AS expected_has_activity_records,
                 t.msno IS NOT NULL AS expected_has_transaction_records,
                 ea.expected_first_observed_activity_month,
-                COALESCE(ea.expected_first_month_active_days_count, 0)
-                    AS expected_first_month_active_days_count
+                ea.expected_has_full_window        
             FROM stg_members m
             FULL OUTER JOIN expected_first_activity ea USING (msno)
             FULL OUTER JOIN agg_user_transactions t USING (msno)
@@ -103,9 +102,17 @@ def audit_mart_users(
             COUNT(*) FILTER (
                 WHERE mu.msno = e.msno AND (
                     mu.first_observed_activity_month IS DISTINCT FROM e.expected_first_observed_activity_month
-                    OR mu.first_month_active_days_count IS DISTINCT FROM e.expected_first_month_active_days_count
                 )
-            ) AS first_activity_fields_mismatch_count
+            ) AS first_activity_fields_mismatch_count,
+            COUNT(*) FILTER (
+                WHERE mu.msno = e.msno AND
+                    (e.expected_has_full_window IS TRUE AND (first_30d_active_days_count IS NULL
+                                                                OR first_30d_active_days_count < 1 
+                                                                OR first_30d_active_days_count > 30
+                                                                OR returned_d30_59 IS NULL)
+                    OR e.expected_has_full_window IS NOT TRUE AND (first_30d_active_days_count IS NOT NULL
+                                                                    OR returned_d30_59 IS NOT NULL))
+            ) AS invalid_activity_window_count
         FROM (SELECT *, TRUE AS in_mart FROM mart_users) mu
         FULL OUTER JOIN expected_users e USING (msno)
     ''').fetchdf()
@@ -145,7 +152,10 @@ def validate_mart_users(
             'расхождения has_transaction_records с agg_user_transactions'
         ),
         'first_activity_fields_mismatch_count': (
-            'расхождения первого месяца и active_days_count с monthly aggregate'
+            'расхождения первого месяца с monthly aggregate'
+        ),
+        'invalid_activity_window_count': (
+            'несоответствие флага expected_has_full_window и соответствующих показателей активности'
         )
     }
 

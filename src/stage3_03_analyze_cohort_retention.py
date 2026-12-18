@@ -16,14 +16,14 @@ with duckdb.connect(str(ANALYTICS_DB_PATH), read_only=True) as connection:
         FROM product_cohort_retention
     ''').fetchdf()
 
-    m1_activity = connection.execute('''
+    d30_59_activity = connection.execute('''
         SELECT
             cohort_month,
-            first_month_activity_segment,
+            first_30d_activity_segment,
             segment_users_count,
             returned_users_count,
-            m1_retention_pct
-        FROM product_cohort_m1_retention_by_activity
+            d30_59_retention_pct
+        FROM product_cohort_d30_59_retention_by_activity
     ''').fetchdf()
 
 retention_pivoted = retention_by_cohort.pivot(index=['cohort_month', 'cohort_size'], columns='month_offset', values='retention_pct').reset_index()
@@ -60,20 +60,20 @@ plt.show()
 
 print()
 
-months_to_explore = m1_activity.loc[m1_activity['cohort_month'].eq('2015-10-01')
-                                    | m1_activity['cohort_month'].eq('2016-12-01')].sort_values(['cohort_month', 'first_month_activity_segment'], ascending=[True, True])
+months_to_explore =d30_59_activity.loc[d30_59_activity['cohort_month'].eq('2015-10-01')
+                                    | d30_59_activity['cohort_month'].eq('2016-12-01')].sort_values(['cohort_month', 'first_30d_activity_segment'], ascending=[True, True])
 
 print(months_to_explore.to_string())
 
-m1_pivoted  = m1_activity.pivot(index='cohort_month', columns='first_month_activity_segment', values='m1_retention_pct').reset_index()
-m1_pivoted['gap'] = m1_pivoted['4+'] - m1_pivoted['1']
+d30_59_pivoted  = d30_59_activity.pivot(index='cohort_month', columns='first_30d_activity_segment', values='d30_59_retention_pct').reset_index()
+d30_59_pivoted['gap'] = d30_59_pivoted['4+'] - d30_59_pivoted['1']
 
-print(m1_pivoted.to_string())
+print(d30_59_pivoted.to_string())
 print()
 
 
 for month, month_rows in months_to_explore.groupby('cohort_month'):
-    segments = month_rows.set_index('first_month_activity_segment')
+    segments = month_rows.set_index('first_30d_activity_segment')
 
     returned_4plus = segments.loc['4+', 'returned_users_count']
     returned_1 = segments.loc['1', 'returned_users_count']

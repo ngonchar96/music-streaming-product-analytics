@@ -4,7 +4,7 @@
 !/data/processed/bi_monthly_audience.csv
 !/data/processed/bi_monthly_engagement.csv
 !/data/processed/bi_cohort_retention.csv
-!/data/processed/bi_cohort_m1_retention_by_activity.csv
+!/data/processed/bi_cohort_d30_59_retention_by_activity.csv
 
 # Локальное окружение и временные файлы
 /.venv/

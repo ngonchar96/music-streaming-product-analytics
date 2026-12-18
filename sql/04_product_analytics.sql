@@ -102,31 +102,28 @@ CREATE OR REPLACE TABLE product_cohort_retention AS
     LEFT JOIN cohorts_active_users USING (cohort_month, month_offset);
 
 
-CREATE OR REPLACE TABLE product_cohort_m1_retention_by_activity AS
+CREATE OR REPLACE TABLE product_cohort_d30_59_retention_by_activity AS
 
     WITH base AS (
         SELECT
-            u.msno,
             first_observed_activity_month AS cohort_month,
             CASE
-                WHEN first_month_active_days_count = 1 THEN '1'
-                WHEN first_month_active_days_count IN (2, 3) THEN '2-3'
-                WHEN first_month_active_days_count >= 4 THEN '4+'
-            END AS first_month_activity_segment,
-            a.msno IS NOT NULL AS returned_m1
-        FROM mart_users u
-        LEFT JOIN agg_user_activity_monthly a ON u.msno = a.msno
-            AND a.activity_month = u.first_observed_activity_month + INTERVAL '1 month'
-        WHERE first_observed_activity_month < (SELECT MAX(activity_month) FROM agg_user_activity_monthly)
+                WHEN first_30d_active_days_count = 1 THEN '1'
+                WHEN first_30d_active_days_count IN (2, 3) THEN '2-3'
+                WHEN first_30d_active_days_count >= 4 THEN '4+'
+            END AS first_30d_activity_segment,
+            returned_d30_59
+        FROM mart_users
+        WHERE first_30d_active_days_count IS NOT NULL
     )
 
     SELECT
         cohort_month,
-        first_month_activity_segment,
+        first_30d_activity_segment,
         COUNT(*) AS segment_users_count,
-        COUNT(*) FILTER (WHERE returned_m1) AS returned_users_count,
-        100.0 * returned_users_count / NULLIF(segment_users_count, 0) AS m1_retention_pct
+        COUNT(*) FILTER (WHERE returned_d30_59) AS returned_users_count,
+        100.0 * returned_users_count / NULLIF(segment_users_count, 0) AS d30_59_retention_pct
     FROM base
-    GROUP BY cohort_month, first_month_activity_segment
+    GROUP BY cohort_month, first_30d_activity_segment
 
 
